@@ -1,5 +1,7 @@
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+
 add_library(server_lib STATIC
-    server_keep.cpp
+    auth_api.cpp
 )
 
 target_link_libraries(server_lib PUBLIC
@@ -7,6 +9,7 @@ target_link_libraries(server_lib PUBLIC
     common_lib
     httplib::httplib
     nlohmann_json::nlohmann_json
+    PRIVATE OpenSSL::Crypto
 )
 
 target_compile_features(server_lib PUBLIC

@@ -13,6 +13,7 @@ function(add_gtest TARGET SRC)
 endfunction()
 
 set(TEST_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_auth_api.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_keep.cpp
 )
 
