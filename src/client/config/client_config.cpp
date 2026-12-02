@@ -18,7 +18,7 @@ ClientConfig ClientConfig::parse(int argc, const char* const argv[]) {
 
         auto require_value = [&](std::string_view opt_name) -> std::string_view {
             if (i + 1 >= argc) {
-                throw std::invalid_argument("Option " + std::string(opt_name) + " requires an argument");
+                throw std::invalid_argument("Параметр " + std::string(opt_name) + " требует значения");
             }
             return argv[++i];
         };
@@ -35,15 +35,15 @@ ClientConfig ClientConfig::parse(int argc, const char* const argv[]) {
                 }
                 config.port = static_cast<uint16_t>(port_int);
             } catch (...) {
-                throw std::invalid_argument("Invalid port value: " + std::string(val));
+                throw std::invalid_argument("Некорректный номер порта: " + std::string(val));
             }
         } else if (arg == "--username" || arg == "-u") {
             config.username = std::string(require_value(arg));
             if (config.username.empty()) {
-                throw std::invalid_argument("Username cannot be empty");
+                throw std::invalid_argument("Имя пользователя не может быть пустым");
             }
         } else {
-            throw std::invalid_argument("Unknown argument: " + std::string(arg));
+            throw std::invalid_argument("Неизвестный параметр: " + std::string(arg));
         }
     }
 
@@ -51,12 +51,12 @@ ClientConfig ClientConfig::parse(int argc, const char* const argv[]) {
 }
 
 void ClientConfig::print_help(std::ostream& os) {
-    os << "Usage: client [options]\n"
-       << "Options:\n"
-       << "  -h, --host <addr>      Server host (default: 127.0.0.1)\n"
-       << "  -p, --port <port>      Server port (default: 8080)\n"
-       << "  -u, --username <name>  Username for authentication (default: student)\n"
-       << "      --help             Show this help message\n";
+    os << "Запуск: client [параметры]\n"
+       << "Параметры:\n"
+       << "  -h, --host <addr>      Адрес сервера (по умолчанию 127.0.0.1)\n"
+       << "  -p, --port <port>      Порт сервера (по умолчанию 8080)\n"
+       << "  -u, --username <name>  Имя пользователя (по умолчанию student)\n"
+       << "      --help             Показать справку\n";
 }
 
 }

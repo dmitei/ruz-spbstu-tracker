@@ -24,18 +24,18 @@ void issue_token(const httplib::Request& request, httplib::Response& response) {
     try {
         auth = nlohmann::json::parse(request.body).get<common::AuthRequest>();
     } catch (const nlohmann::json::exception&) {
-        write_json(response, 400, common::ErrorResponse{"Expected a JSON string field: username"});
+        write_json(response, 400, common::ErrorResponse{"В JSON требуется строковое поле username"});
         return;
     }
 
     if (std::ranges::all_of(auth.username, [](unsigned char ch) { return std::isspace(ch); })) {
-        write_json(response, 400, common::ErrorResponse{"Username cannot be empty"});
+        write_json(response, 400, common::ErrorResponse{"Имя пользователя не может быть пустым"});
         return;
     }
 
     std::array<unsigned char, 32> bytes{};
     if (RAND_bytes(bytes.data(), static_cast<int>(bytes.size())) != 1) {
-        write_json(response, 500, common::ErrorResponse{"Could not generate token"});
+        write_json(response, 500, common::ErrorResponse{"Не удалось создать токен"});
         return;
     }
 

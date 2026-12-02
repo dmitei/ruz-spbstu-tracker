@@ -20,10 +20,11 @@ ApiResult<common::AuthResponse> HttpApiClient::request_token(std::string_view us
     auto res = cli.Post("/api/v1/auth/token", body, "application/json");
 
     if (!res) {
-        auto err_str = httplib::to_string(res.error());
-        return ApiResult<common::AuthResponse>::fail(
-            "Connection failed: " + err_str
-        );
+        const auto error = res.error();
+        if (error == httplib::Error::ConnectionTimeout || error == httplib::Error::Timeout) {
+            return ApiResult<common::AuthResponse>::fail("Истекло время ожидания ответа сервера");
+        }
+        return ApiResult<common::AuthResponse>::fail("Не удалось обменяться данными с сервером");
     }
 
     int status = res->status;
@@ -34,12 +35,12 @@ ApiResult<common::AuthResponse> HttpApiClient::request_token(std::string_view us
             auto j = nlohmann::json::parse(res->body);
             common::AuthResponse auth_res = j.get<common::AuthResponse>();
             if (auth_res.token.empty()) {
-                return ApiResult<common::AuthResponse>::fail("Server returned empty token", status);
+                return ApiResult<common::AuthResponse>::fail("Сервер вернул пустой токен", status);
             }
             return ApiResult<common::AuthResponse>::ok(std::move(auth_res), status);
-        } catch (const std::exception& e) {
+        } catch (const nlohmann::json::exception&) {
             return ApiResult<common::AuthResponse>::fail(
-                std::string("Failed to parse response JSON: ") + e.what(), status
+                "Сервер вернул некорректный JSON или ответ без токена", status
             );
         }
     }
@@ -55,7 +56,7 @@ ApiResult<common::AuthResponse> HttpApiClient::request_token(std::string_view us
     }
 
     return ApiResult<common::AuthResponse>::fail(
-        "Server error (" + std::to_string(status) + "): " + res->body, status
+        "Ошибка сервера (HTTP " + std::to_string(status) + ")", status
     );
 }
 

@@ -29,7 +29,7 @@ int main(int argc, char* argv[]) {
 
         return 0;
     } catch (const std::exception& ex) {
-        std::cerr << "Fatal error: " << ex.what() << "\n";
+        std::cerr << "Не удалось запустить клиент: " << ex.what() << "\n";
         return 1;
     }
 }

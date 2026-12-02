@@ -14,7 +14,7 @@ ClientController::ClientController(ClientConfig config,
     if (auto* file_storage = dynamic_cast<FileTokenStorage*>(storage_.get())) {
         state_.storage_path = file_storage->get_path().string();
     } else {
-        state_.storage_path = "In-memory / Custom";
+        state_.storage_path = "Память или пользовательское хранилище";
     }
 }
 

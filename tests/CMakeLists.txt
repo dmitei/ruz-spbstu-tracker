@@ -14,6 +14,7 @@ endfunction()
 
 set(TEST_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/test_auth_api.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_tracker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_keep.cpp
 )
 

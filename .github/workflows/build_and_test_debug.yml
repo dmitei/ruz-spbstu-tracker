@@ -9,7 +9,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang clang-tidy libgtest-dev
+          sudo apt-get install -y clang clang-tidy libgtest-dev libpq-dev
       - name: Set up Ninja
         uses: seanmiddleditch/gha-setup-ninja@v4
       - name: Build Project
@@ -34,6 +34,8 @@ jobs:
     needs: build
     steps:
       - uses: actions/checkout@v4
+      - name: Install PostgreSQL libraries
+        run: sudo apt-get update && sudo apt-get install -y libpq-dev
       - name: Download Build Artifact
         uses: actions/download-artifact@v4
         with:
@@ -47,6 +49,8 @@ jobs:
     needs: build
     steps:
       - uses: actions/checkout@v4
+      - name: Install PostgreSQL libraries
+        run: sudo apt-get update && sudo apt-get install -y libpq-dev
       - name: Download Build Artifact
         uses: actions/download-artifact@v4
         with:
