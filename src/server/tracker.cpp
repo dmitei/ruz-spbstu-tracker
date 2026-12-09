@@ -19,7 +19,7 @@ public:
     explicit DatabaseConnection(const std::string& url)
         : connection_(connect(url), PQfinish) {
         if (!connection_ || PQstatus(connection_.get()) != CONNECTION_OK) {
-            throw std::runtime_error("Не удалось подключиться к PostgreSQL");
+            throw std::runtime_error("Could not connect to PostgreSQL");
         }
         PQsetNoticeReceiver(connection_.get(), [](void*, const PGresult*) {}, nullptr);
         run("SET statement_timeout = '10s'");
@@ -39,8 +39,8 @@ public:
                         PQresultStatus(result.get()) != PGRES_TUPLES_OK)) {
             const auto* code = result ? PQresultErrorField(result.get(), PG_DIAG_SQLSTATE) : nullptr;
             throw std::runtime_error(code
-                ? std::string("Ошибка запроса к PostgreSQL, код SQLSTATE ") + code
-                : "Не удалось выполнить запрос к PostgreSQL");
+                ? std::string("PostgreSQL query failed, SQLSTATE ") + code
+                : "PostgreSQL query failed");
         }
         return result;
     }
@@ -220,7 +220,7 @@ Json Tracker::refresh_week(const Target& target, Date week, bool force) {
 Json Tracker::get_schedule(const Target& target, Date from, Date to) {
     using namespace std::chrono;
     if (to < from || to - from > days(30)) {
-        throw ApiError(400, "Укажите корректный диапазон дат длиной до 31 дня");
+        throw ApiError(400, "Date range must be valid and at most 31 days");
     }
     auto lessons = Json::array();
     const auto first = format_date(from);
@@ -256,7 +256,7 @@ Json Tracker::add_favorite(const std::string& username, const Target& target) {
         "SELECT id FROM tracker_favorites WHERE username = $1 AND type = $2 AND object_id = $3",
         {username, target.type, object_id});
     if (PQntuples(existing.get()) != 0) {
-        throw ApiError(409, "Объект уже в избранном");
+        throw ApiError(409, "Object is already in favorites");
     }
 
     const auto name = ruz_.name(target);
@@ -271,7 +271,7 @@ Json Tracker::add_favorite(const std::string& username, const Target& target) {
         ) SELECT to_jsonb(favorite) FROM favorite
     )sql", {username, target.type, object_id, name});
     if (PQntuples(added.get()) == 0) {
-        throw ApiError(409, "Объект уже в избранном");
+        throw ApiError(409, "Object is already in favorites");
     }
     db.run("COMMIT");
     return read_json(added);
@@ -283,7 +283,7 @@ void Tracker::remove_favorite(const std::string& username, std::int64_t id) {
         "DELETE FROM tracker_favorites WHERE username = $1 AND id = $2 RETURNING id",
         {username, std::to_string(id)});
     if (PQntuples(removed.get()) == 0) {
-        throw ApiError(404, "Запись в избранном не найдена");
+        throw ApiError(404, "Favorite was not found");
     }
 }
 
@@ -317,7 +317,7 @@ void Tracker::poll_changes(const std::atomic_bool& stop) {
             try {
                 refresh_week(target, week, true);
             } catch (const std::exception& error) {
-                std::cerr << "Не удалось обновить расписание для " << target.type << ' ' << target.id
+                std::cerr << "Failed to refresh schedule for " << target.type << ' ' << target.id
                           << " (" << format_date(week) << "): " << error.what() << '\n';
             }
         }

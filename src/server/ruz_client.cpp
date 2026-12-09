@@ -22,7 +22,7 @@ Json sorted_list(const Json& raw, std::string_view label) {
         return values;
     }
     if (!raw.is_array()) {
-        throw ApiError(502, "РУЗ вернул некорректный список участников занятия");
+        throw ApiError(502, "RUZ returned an invalid lesson participant list");
     }
     for (const auto& entry : raw) {
         values.push_back({{"id", entry.at("id").get<std::int64_t>()},
@@ -37,7 +37,7 @@ std::string timestamp(const std::string& date, const std::string& time) {
         time.substr(0, 2).find_first_not_of("0123456789") != std::string::npos ||
         time.substr(3, 2).find_first_not_of("0123456789") != std::string::npos ||
         time.substr(0, 2) > "23" || time.substr(3, 2) > "59") {
-        throw ApiError(502, "РУЗ вернул некорректное время занятия");
+        throw ApiError(502, "RUZ returned an invalid lesson time");
     }
     return date + "T" + time + ":00+03:00";
 }
@@ -46,11 +46,11 @@ std::string timestamp(const std::string& date, const std::string& time) {
 
 Date parse_date(std::string_view value) {
     if (value.size() != 10 || value[4] != '-' || value[7] != '-') {
-        throw ApiError(400, "Укажите дату в формате YYYY-MM-DD");
+        throw ApiError(400, "Date must use the YYYY-MM-DD format");
     }
     const auto number = [](std::string_view part) {
         if (part.find_first_not_of("0123456789") != std::string_view::npos) {
-            throw ApiError(400, "Некорректная дата");
+            throw ApiError(400, "Invalid date");
         }
         int result{};
         std::from_chars(part.data(), part.data() + part.size(), result);
@@ -59,7 +59,7 @@ Date parse_date(std::string_view value) {
     const auto year = std::chrono::year(number(value.substr(0, 4)));
     const auto date = year / number(value.substr(5, 2)) / number(value.substr(8, 2));
     if (!date.ok() || int(year) < 1) {
-        throw ApiError(400, "Некорректная дата");
+        throw ApiError(400, "Invalid date");
     }
     return Date(date);
 }
@@ -106,7 +106,7 @@ Json RuzClient::get(const std::string& path) {
             continue;
         }
         if (response->status == 404) {
-            throw ApiError(404, "Группа или преподаватель не найдены");
+            throw ApiError(404, "Group or teacher was not found");
         }
         if (response->status != 200) {
             break;
@@ -117,7 +117,7 @@ Json RuzClient::get(const std::string& path) {
         }
         break;
     }
-    throw ApiError(502, "Не удалось получить корректные данные от РУЗ");
+    throw ApiError(502, "RUZ did not return valid data");
 }
 
 std::string RuzClient::name(const Target& target) {
@@ -125,7 +125,7 @@ std::string RuzClient::name(const Target& target) {
         return get(resource_path(target))
             .at(target.type == "group" ? "name" : "full_name").get<std::string>();
     } catch (const Json::exception&) {
-        throw ApiError(502, "РУЗ вернул некорректные данные о группе или преподавателе");
+        throw ApiError(502, "RUZ returned invalid group or teacher data");
     }
 }
 
@@ -138,7 +138,7 @@ Json RuzClient::schedule(const Target& target, Date week) {
         auto expected_week = format_date(week);
         std::ranges::replace(expected_week, '-', '.');
         if (raw.at("week").at("date_start") != expected_week) {
-            throw ApiError(502, "РУЗ вернул расписание на другую неделю");
+            throw ApiError(502, "RUZ returned a schedule for a different week");
         }
 
         auto lessons = Json::array();
@@ -147,7 +147,7 @@ Json RuzClient::schedule(const Target& target, Date week) {
             return lessons;
         }
         if (!days.is_array()) {
-            throw ApiError(502, "РУЗ вернул некорректное расписание");
+            throw ApiError(502, "RUZ returned an invalid schedule");
         }
 
         for (const auto& day : days) {
@@ -155,13 +155,13 @@ Json RuzClient::schedule(const Target& target, Date week) {
             const auto calendar_day = parse_date(date);
             if (calendar_day < week || calendar_day >= week + std::chrono::days(7) ||
                 !day.at("lessons").is_array()) {
-                throw ApiError(502, "РУЗ вернул некорректные данные о дне занятий");
+                throw ApiError(502, "RUZ returned invalid schedule day data");
             }
             for (const auto& lesson : day.at("lessons")) {
                 auto location = Json::array();
                 const auto& rooms = lesson.at("auditories");
                 if (!rooms.is_null() && !rooms.is_array()) {
-                    throw ApiError(502, "РУЗ вернул некорректные данные об аудиториях");
+                    throw ApiError(502, "RUZ returned invalid location data");
                 }
                 for (const auto& room : rooms) {
                     auto name = room.at("name").get<std::string>();
@@ -190,10 +190,10 @@ Json RuzClient::schedule(const Target& target, Date week) {
         }
         return lessons;
     } catch (const Json::exception&) {
-        throw ApiError(502, "РУЗ вернул некорректные данные о занятии");
+        throw ApiError(502, "RUZ returned invalid lesson data");
     } catch (const ApiError& error) {
         if (error.status == 400) {
-            throw ApiError(502, "РУЗ вернул некорректную дату занятия");
+            throw ApiError(502, "RUZ returned an invalid lesson date");
         }
         throw;
     }

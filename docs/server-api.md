@@ -1,31 +1,30 @@
-# Запуск сервера и проверка API
+# Server setup and API
 
-Для сборки нужны CMake 3.26+, компилятор C++20, OpenSSL и библиотека PostgreSQL (`libpq-dev` в Ubuntu). На macOS с Homebrew можно передать CMake пути к библиотекам через `-DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"` и `-DPostgreSQL_ROOT="$(brew --prefix postgresql@15)"`.
+Build requirements are CMake 3.26+, a C++20 compiler, OpenSSL, and PostgreSQL client development files (`libpq-dev` on Ubuntu).
 
 ```bash
 cmake -S . -B build/local -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/local --parallel
-ctest --test-dir build/local --output-on-failure
 ```
 
-Запустите сервер с адресом отдельной базы PostgreSQL. Сервер создаст в ней таблицы `tracker_*`. Адрес для примера ниже предполагает, что база `ruz_tracker` и пользователь `postgres` уже существуют.
+Start the server with a PostgreSQL connection string. It creates the required `tracker_*` tables. This example assumes that the `ruz_tracker` database and `postgres` user already exist.
 
 ```bash
-DATABASE_URL='postgresql://postgres@localhost:5432/ruz_tracker' ./build/local/src/server/server
+DATABASE_URL='postgresql://postgres@localhost:5432/ruz_tracker' ./build/local/src/server/server --port 8080
 ```
 
-По умолчанию сервер слушает `127.0.0.1:8080`. Адрес и порт можно изменить через `SERVER_HOST` и `SERVER_PORT`. Без `DATABASE_URL` доступна выдача токена, а шесть маршрутов ниже возвращают `503`.
+By default, the server listens on all network interfaces at port `8080`. Override the address and port with `--host` and `--port`, or set `SERVER_HOST` and `SERVER_PORT`. Without `DATABASE_URL`, token issuance remains available while the six database-backed endpoints return `503`.
 
-| Метод и путь | Параметры и результат |
+| Method and path | Parameters and result |
 |---|---|
-| `GET /api/v1/groups/{id}/schedule` | Расписание группы. Необязательные `from` и `to` включительно, формат `YYYY-MM-DD`. |
-| `GET /api/v1/teachers/{id}/schedule` | Расписание преподавателя с теми же параметрами. |
-| `GET /api/v1/favorites` | Массив записей пользователя. |
-| `POST /api/v1/favorites` | JSON с `type` (`group` или `teacher`) и `object_id` (ID в РУЗ). Ответ содержит созданную запись и её `id`. |
-| `DELETE /api/v1/favorites/{id}` | Используйте `id` записи избранного из ответа, например `/api/v1/favorites/1`. |
-| `GET /api/v1/changes` | Массив изменений по текущему избранному. Параметр `since` принимает дату в UTC или значение RFC 3339, например `2026-09-07T10:00:00Z`. |
+| `GET /api/v1/groups/{id}/schedule` | Group schedule. Optional inclusive `from` and `to` dates in `YYYY-MM-DD` format. |
+| `GET /api/v1/teachers/{id}/schedule` | Teacher schedule with the same date parameters. |
+| `GET /api/v1/favorites` | Returns the current user's favorites. |
+| `POST /api/v1/favorites` | JSON body with `type` (`group` or `teacher`) and `object_id` (ID in RUZ). Returns the created favorite including its `id`. |
+| `DELETE /api/v1/favorites/{id}` | Delete a favorite by the `id` returned when it was created. |
+| `GET /api/v1/changes` | Changes for the current user's favorites. Optional `since` date in UTC or RFC 3339 timestamp. |
 
-Для избранного и истории передавайте `X-Username`. Это имя из контракта задания. Выданный существующему клиенту токен пока сохраняется локально и не используется для проверки личности.
+Pass the `X-Username` header when using favorites and change history. The token currently issued to the existing client is stored locally and is not used to authenticate these endpoints.
 
 ```bash
 curl 'http://127.0.0.1:8080/api/v1/groups/45429/schedule?from=2026-09-07&to=2026-09-13'
@@ -36,6 +35,6 @@ curl -H 'X-Username: student' http://127.0.0.1:8080/api/v1/favorites
 curl -H 'X-Username: student' 'http://127.0.0.1:8080/api/v1/changes?since=2026-09-07'
 ```
 
-Если даты не заданы, сервер выдаёт расписание текущей недели по времени Санкт-Петербурга. При заданном `from` без `to` период заканчивается в воскресенье той же недели. Один запрос охватывает до 31 дня.
+If dates are omitted, the server returns the current week in Saint Petersburg time. If `from` is set and `to` is omitted, the range ends on Sunday of that week. A request can cover up to 31 days.
 
-`SCHEDULE_TTL_SECONDS` задаёт срок актуальности кэша, по умолчанию 300 секунд. `MONITOR_INTERVAL_SECONDS` задаёт интервал проверки расписаний избранного на текущую и следующую недели, по умолчанию 300 секунд. Значение `0` отключает фоновую проверку. `RUZ_ORIGIN` позволяет заменить адрес РУЗ для тестирования.
+`SCHEDULE_TTL_SECONDS` sets the cache lifetime in seconds (default: 300). `MONITOR_INTERVAL_SECONDS` sets how often favorites are refreshed for the current and next week (default: 300). Set it to `0` to disable background refresh. `RUZ_ORIGIN` overrides the RUZ API origin.

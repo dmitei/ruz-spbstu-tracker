@@ -20,7 +20,7 @@ std::int64_t positive_id(std::string_view value) {
     const auto end = value.data() + value.size();
     const auto parsed = std::from_chars(value.data(), end, id);
     if (parsed.ec != std::errc{} || parsed.ptr != end || id <= 0) {
-        throw ApiError(400, "Идентификатор должен быть целым положительным числом");
+        throw ApiError(400, "ID must be a positive integer");
     }
     return id;
 }
@@ -29,7 +29,7 @@ std::string username_from(const httplib::Request& request) {
     auto username = request.get_header_value("X-Username");
     if (username.size() > 200 ||
         std::ranges::all_of(username, [](unsigned char ch) { return std::isspace(ch); })) {
-        throw ApiError(400, "Укажите имя пользователя в заголовке X-Username (до 200 байт)");
+        throw ApiError(400, "X-Username header is required and must be at most 200 bytes");
     }
     return username;
 }
@@ -46,7 +46,7 @@ std::string since_from(const httplib::Request& request) {
     static const std::regex timestamp(
         R"([0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,6})?(Z|[+-](0[0-9]|1[0-4]):[0-5][0-9]))");
     if (since.size() > 32 || !std::regex_match(since, timestamp)) {
-        throw ApiError(400, "Параметр since должен содержать дату в формате YYYY-MM-DD или время в формате RFC 3339");
+        throw ApiError(400, "since must be a date in YYYY-MM-DD format or an RFC 3339 timestamp");
     }
     parse_date(since.substr(0, 10));
     return since;
@@ -63,16 +63,16 @@ httplib::Server::Handler route(Tracker* tracker, int status, Handler handler) {
     return [=](const httplib::Request& request, httplib::Response& response) {
         try {
             if (!tracker) {
-                throw ApiError(503, "Для этого запроса необходимо настроить DATABASE_URL");
+                throw ApiError(503, "DATABASE_URL must be set to use this endpoint");
             }
             respond(response, status, handler(*tracker, request));
         } catch (const ApiError& error) {
             respond(response, error.status, common::ErrorResponse{error.what()});
         } catch (const Json::exception&) {
-            respond(response, 400, common::ErrorResponse{"Некорректный JSON запроса"});
+            respond(response, 400, common::ErrorResponse{"Invalid JSON request"});
         } catch (const std::exception& error) {
             std::cerr << request.method << ' ' << request.path << ": " << error.what() << '\n';
-            respond(response, 500, common::ErrorResponse{"Внутренняя ошибка сервера"});
+            respond(response, 500, common::ErrorResponse{"Internal server error"});
         }
     };
 }
@@ -105,7 +105,7 @@ void register_tracker_routes(httplib::Server& http, Tracker* tracker) {
             const auto type = json.at("type").get<std::string>();
             const auto& id = json.at("object_id");
             if ((type != "group" && type != "teacher") || !id.is_number_integer()) {
-                throw ApiError(400, "Укажите тип group или teacher и целое число в поле object_id");
+                throw ApiError(400, "type must be group or teacher and object_id must be an integer");
             }
             return service.add_favorite(username, {type, positive_id(id.dump())});
         }));
