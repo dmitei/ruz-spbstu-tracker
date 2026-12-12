@@ -1,5 +1,11 @@
+find_package(PostgreSQL REQUIRED)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+
 add_library(server_lib STATIC
-    server_keep.cpp
+    auth_api.cpp
+    ruz_client.cpp
+    tracker.cpp
+    tracker_api.cpp
 )
 
 target_link_libraries(server_lib PUBLIC
@@ -7,7 +13,7 @@ target_link_libraries(server_lib PUBLIC
     common_lib
     httplib::httplib
     nlohmann_json::nlohmann_json
-    pqxx
+    PRIVATE OpenSSL::Crypto PostgreSQL::PostgreSQL
 )
 
 target_compile_features(server_lib PUBLIC
@@ -15,7 +21,7 @@ target_compile_features(server_lib PUBLIC
 )
 
 target_include_directories(server_lib PUBLIC
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
+    ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 add_executable(server
