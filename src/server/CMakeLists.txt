@@ -1,9 +1,9 @@
 add_library(server_lib STATIC
     application.cpp
     config.cpp
-    database/database.cpp
+    database.cpp
     routes.cpp
-    ruz/ruz_client.cpp
+    ruz_client.cpp
 )
 
 target_link_libraries(server_lib PUBLIC

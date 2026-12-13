@@ -1,4 +1,4 @@
-#include <server/ruz/ruz_client.hpp>
+#include <server/ruz_client.hpp>
 
 #include <httplib.h>
 

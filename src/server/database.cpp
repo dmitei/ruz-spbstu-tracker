@@ -1,4 +1,4 @@
-#include <server/database/database.hpp>
+#include <server/database.hpp>
 
 #include <pqxx/pqxx>
 

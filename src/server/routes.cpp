@@ -1,7 +1,7 @@
 #include <server/routes.hpp>
 
-#include <server/database/database.hpp>
-#include <server/ruz/ruz_client.hpp>
+#include <server/database.hpp>
+#include <server/ruz_client.hpp>
 
 #include <common/auth_dto.hpp>
 #include <httplib.h>
