@@ -1,7 +1,7 @@
 #include <server/routes.hpp>
 
-#include <server/database.hpp>
-#include <server/ruz_client.hpp>
+#include <server/database/database.hpp>
+#include <server/ruz/ruz_client.hpp>
 
 #include <common/auth_dto.hpp>
 #include <httplib.h>
@@ -167,9 +167,6 @@ void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Data
         respond_from_ruz(response, [&] { respond(response, 200, ruz.teachers()); });
     });
     http.Get(R"(/api/v1/(groups|teachers)/([^/]+)/schedule)", route([&ruz](const auto& request, auto& response) {
-        if (request.has_param("from") || request.has_param("to")) {
-            throw std::invalid_argument("Use a single date parameter to select a schedule week");
-        }
         if (request.get_param_value_count("date") > 1) {
             throw std::invalid_argument("Provide the date parameter only once");
         }
@@ -224,9 +221,9 @@ void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Data
         }
         response.status = 204;
     }));
-    http.Get("/api/v1/changes", authenticated(database, [](const auto&, auto, const auto&, auto& response) {
+    http.Get("/api/v1/changes", [](const auto&, auto& response) {
         respond_error(response, 501, "Schedule change tracking is not available yet");
-    }));
+    });
 }
 
 }

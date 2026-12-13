@@ -1,7 +1,7 @@
 #include <server/application.hpp>
 
-#include <server/database.hpp>
-#include <server/ruz_client.hpp>
+#include <server/database/database.hpp>
+#include <server/ruz/ruz_client.hpp>
 #include <server/routes.hpp>
 
 #include <httplib.h>

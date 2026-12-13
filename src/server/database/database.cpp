@@ -1,8 +1,11 @@
-#include <server/database.hpp>
+#include <server/database/database.hpp>
 
 #include <pqxx/pqxx>
 
 namespace server {
+
+using Json = nlohmann::json;
+
 namespace {
 
 Json favorite_json(const pqxx::row_ref& row) {

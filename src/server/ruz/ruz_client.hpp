@@ -1,7 +1,8 @@
 #pragma once
 
+#include <server/target.hpp>
+
 #include <chrono>
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,22 +13,6 @@ namespace server {
 
 using Date = std::chrono::sys_days;
 using Json = nlohmann::json;
-
-enum class TargetType { group, teacher };
-
-struct Target {
-    TargetType type;
-    std::int64_t id;
-};
-
-struct NamedTarget {
-    Target target;
-    std::string name;
-};
-
-constexpr std::string_view type_name(TargetType type) {
-    return type == TargetType::group ? "group" : "teacher";
-}
 
 Date parse_date(std::string_view value);
 Date current_ruz_date();
