@@ -9,10 +9,10 @@
 #include <string>
 #include <vector>
 
-using client_test::TokenResult;
 using client_test::make_fake_api;
 using client_test::token_error;
 using client_test::token_ok;
+using client_test::TokenResult;
 using client_test::wait_until;
 
 namespace {
@@ -91,7 +91,7 @@ TEST_F(AsyncApiClientTest, DoesNotBlockTheCaller) {
   async.request_token_async("kate", collector.callback());
   const auto elapsed = std::chrono::steady_clock::now() - start;
 
-  EXPECT_LT(elapsed, std::chrono::milliseconds(150));  // the request itself takes 300 ms
+  EXPECT_LT(elapsed, std::chrono::milliseconds(150)); // the request itself takes 300 ms
   EXPECT_TRUE(wait_until([&] { return collector.size() == 1; }));
 }
 
@@ -101,6 +101,8 @@ TEST_F(AsyncApiClientTest, AcceptsEmptyCallback) {
 }
 
 TEST_F(AsyncApiClientTest, DestructorStopsIdleWorker) {
-  { client::AsyncApiClient another(fake); }  // must not hang
+  {
+    client::AsyncApiClient another(fake);
+  } // must not hang
   SUCCEED();
 }

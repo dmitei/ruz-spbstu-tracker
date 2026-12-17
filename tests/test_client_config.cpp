@@ -27,7 +27,8 @@ TEST(ClientConfig, HasDefaultsWithoutArguments) {
 }
 
 TEST(ClientConfig, ParsesLongOptions) {
-  auto config = parse({ "--host", "example.org", "--port", "9090", "--username", "kate" });
+  auto config =
+      parse({ "--host", "example.org", "--port", "9090", "--username", "kate" });
   EXPECT_EQ(config.host, "example.org");
   EXPECT_EQ(config.port, 9090);
   EXPECT_EQ(config.username, "kate");

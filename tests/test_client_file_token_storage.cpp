@@ -15,7 +15,8 @@ namespace {
 
   std::string read_file(const fs::path& path) {
     std::ifstream file(path);
-    return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    return std::string(std::istreambuf_iterator<char>(file),
+        std::istreambuf_iterator<char>());
   }
 
   void write_file(const fs::path& path, const std::string& content) {
@@ -30,9 +31,9 @@ namespace {
     void SetUp() override {
       static std::atomic<int> counter{ 0 };
       const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-      dir_ = fs::temp_directory_path() /
-             ("ruz-token-test-" + std::to_string(stamp) + "-" + std::to_string(counter++));
-      path_ = dir_ / "nested" / "token";  // the "nested" directory does not exist yet
+      dir_ = fs::temp_directory_path() / ("ruz-token-test-" + std::to_string(stamp) +
+                                             "-" + std::to_string(counter++));
+      path_ = dir_ / "nested" / "token"; // the "nested" directory does not exist yet
     }
 
     void TearDown() override {
@@ -54,7 +55,7 @@ TEST_F(FileTokenStorageTest, UsesGivenPath) {
 TEST_F(FileTokenStorageTest, EmptyPathFallsBackToDefault) {
   client::FileTokenStorage storage;
   EXPECT_EQ(storage.get_path().string(),
-            client::FileTokenStorage::get_default_token_path().string());
+      client::FileTokenStorage::get_default_token_path().string());
 }
 
 TEST(FileTokenStorageDefaults, DefaultPathEndsWithAppFolderAndTokenFile) {

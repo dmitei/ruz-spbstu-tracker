@@ -1,0 +1,88 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose.yaml
+        run: docker compose config -q
+
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [server, client]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lowercase image name
+        run: echo "IMAGE_NAME=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build ${{ matrix.target }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          load: true
+          tags: local/ruz-tracker-${{ matrix.target }}:ci
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+
+      - name: Smoke test (binary + no missing shared libs)
+        run: |
+          set -euo pipefail
+          img="local/ruz-tracker-${{ matrix.target }}:ci"
+          bin="/usr/local/bin/${{ matrix.target }}"
+          docker run --rm --entrypoint sh "$img" -c "test -x $bin"
+          missing=$(docker run --rm --entrypoint sh "$img" -c "ldd $bin" | grep 'not found' || true)
+          if [ -n "$missing" ]; then
+            echo "Missing shared libraries:"; echo "$missing"; exit 1
+          fi
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          img="local/ruz-tracker-${{ matrix.target }}:ci"
+          base="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/ruz-tracker-${{ matrix.target }}"
+          docker tag "$img" "$base:${{ github.sha }}"
+          docker push "$base:${{ github.sha }}"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            docker tag "$img" "$base:${{ github.ref_name }}"
+            docker push "$base:${{ github.ref_name }}"
+          fi
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            docker tag "$img" "$base:latest"
+            docker push "$base:latest"
+          fi

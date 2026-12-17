@@ -19,17 +19,19 @@ namespace {
   public:
     FakeAuthServer() {
       server_.Post("/api/v1/auth/token",
-                   [this](const httplib::Request& request, httplib::Response& response) {
-                     std::lock_guard<std::mutex> lock(mutex_);
-                     last_body_ = request.body;
-                     last_content_type_ = request.get_header_value("Content-Type");
-                     response.status = status_;
-                     response.set_content(body_, content_type_);
-                   });
+          [this](const httplib::Request& request, httplib::Response& response) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            last_body_ = request.body;
+            last_content_type_ = request.get_header_value("Content-Type");
+            response.status = status_;
+            response.set_content(body_, content_type_);
+          });
       port_ = server_.bind_to_any_port("127.0.0.1");
-      if (port_ < 0) throw std::runtime_error("failed to bind a port for the test server");
+      if (port_ < 0)
+        throw std::runtime_error("failed to bind a port for the test server");
       thread_ = std::thread([this] { server_.listen_after_bind(); });
-      while (!server_.is_running()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      while (!server_.is_running())
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
     ~FakeAuthServer() {
@@ -37,7 +39,8 @@ namespace {
       thread_.join();
     }
 
-    void respond_with(int status, std::string body, std::string content_type = "application/json") {
+    void respond_with(int status, std::string body,
+        std::string content_type = "application/json") {
       std::lock_guard<std::mutex> lock(mutex_);
       status_ = status;
       body_ = std::move(body);
@@ -56,7 +59,7 @@ namespace {
 
     client::HttpApiClient make_client() const {
       return client::HttpApiClient("127.0.0.1", static_cast<uint16_t>(port_),
-                                   std::chrono::seconds(3));
+          std::chrono::seconds(3));
     }
 
   private:

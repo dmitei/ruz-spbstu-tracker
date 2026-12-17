@@ -16,12 +16,12 @@ int main(int argc, char* argv[]) {
       return 0;
     }
 
-    auto storage = std::make_shared<client::FileTokenStorage>();
+    auto token_storage = std::make_shared<client::FileTokenStorage>();
     auto http_client = std::make_shared<client::HttpApiClient>(config.host, config.port);
     auto async_client = std::make_shared<client::AsyncApiClient>(http_client);
 
-    auto controller =
-        std::make_shared<client::ClientController>(config, storage, async_client);
+    auto controller = std::make_shared<client::ClientController>(
+        config, token_storage, async_client);
 
     client::TuiView view(controller);
     view.run();

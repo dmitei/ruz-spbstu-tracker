@@ -1,16 +1,19 @@
 #pragma once
 
-// Test doubles for the client: a fake API server without network and in-memory token storage.
+// Test doubles for the client: a fake API server without network and in-memory token
+// storage.
 
 #include <client/network/api_client.hpp>
 #include <client/network/async_api_client.hpp>
 #include <client/storage/token_storage.hpp>
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -26,20 +29,30 @@ namespace client_test {
     return TokenResult::fail(std::move(message), status);
   }
 
-  // Polls until the predicate becomes true or the timeout expires. Used for background threads.
   template <typename Predicate>
-  bool wait_until(Predicate predicate, std::chrono::milliseconds timeout = std::chrono::seconds(3)) {
+  bool wait_until(Predicate predicate,
+      std::chrono::milliseconds timeout = std::chrono::seconds(3)) {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (std::chrono::steady_clock::now() < deadline) {
-      if (predicate()) return true;
+      if (predicate())
+        return true;
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     return predicate();
   }
 
-  // IApiClient that returns a preset result and remembers the calls.
   class FakeApiClient : public client::IApiClient {
   public:
+    void set_auth_token(std::string token) override {
+      std::lock_guard<std::mutex> lock(mutex_);
+      auth_token_ = std::move(token);
+    }
+
+    std::string get_auth_token() const override {
+      std::lock_guard<std::mutex> lock(mutex_);
+      return auth_token_;
+    }
+
     TokenResult request_token(std::string_view username) override {
       TokenResult answer;
       std::chrono::milliseconds pause;
@@ -49,8 +62,41 @@ namespace client_test {
         answer = result_;
         pause = delay_;
       }
-      if (pause.count() > 0) std::this_thread::sleep_for(pause);
+      if (pause.count() > 0)
+        std::this_thread::sleep_for(pause);
       return answer;
+    }
+
+    client::ApiResult<common::FavoritesResponse> get_favorites() override {
+      return client::ApiResult<common::FavoritesResponse>::ok(
+          common::FavoritesResponse{});
+    }
+
+    client::ApiResult<common::FavoriteItem>
+    add_favorite(std::string_view, int64_t) override {
+      return client::ApiResult<common::FavoriteItem>::ok(common::FavoriteItem{});
+    }
+
+    client::ApiResult<bool> delete_favorite(int64_t) override {
+      return client::ApiResult<bool>::ok(true);
+    }
+
+    client::ApiResult<common::ScheduleResponse>
+    get_group_schedule(int64_t, std::string_view) override {
+      return client::ApiResult<common::ScheduleResponse>::ok(common::ScheduleResponse{});
+    }
+
+    client::ApiResult<common::ScheduleResponse>
+    get_teacher_schedule(int64_t, std::string_view) override {
+      return client::ApiResult<common::ScheduleResponse>::ok(common::ScheduleResponse{});
+    }
+
+    client::ApiResult<std::vector<common::FacultyGroupEntry>> get_groups() override {
+      return client::ApiResult<std::vector<common::FacultyGroupEntry>>::ok({});
+    }
+
+    client::ApiResult<common::TeachersResponse> get_teachers() override {
+      return client::ApiResult<common::TeachersResponse>::ok(common::TeachersResponse{});
     }
 
     void set_result(TokenResult result) {
@@ -72,12 +118,12 @@ namespace client_test {
 
   private:
     mutable std::mutex mutex_;
+    std::string auth_token_;
     TokenResult result_ = token_ok("fake-token");
     std::chrono::milliseconds delay_{ 0 };
     std::vector<std::string> usernames_;
   };
 
-  // ITokenStorage kept in memory. set_fail_save() simulates a disk write error.
   class MemoryTokenStorage : public client::ITokenStorage {
   public:
     std::optional<std::string> load_token() override {
@@ -87,7 +133,8 @@ namespace client_test {
 
     bool save_token(std::string_view token) override {
       std::lock_guard<std::mutex> lock(mutex_);
-      if (fail_save_) return false;
+      if (fail_save_)
+        return false;
       token_ = std::string(token);
       return true;
     }
@@ -127,10 +174,13 @@ namespace client_test {
     int clear_calls_ = 0;
   };
 
-  // Factories: the type is spelled out only once, in the return statement.
-  inline auto make_fake_api() { return std::make_shared<FakeApiClient>(); }
+  inline auto make_fake_api() {
+    return std::make_shared<FakeApiClient>();
+  }
 
-  inline auto make_memory_storage() { return std::make_shared<MemoryTokenStorage>(); }
+  inline auto make_memory_storage() {
+    return std::make_shared<MemoryTokenStorage>();
+  }
 
   inline auto make_async_client(std::shared_ptr<client::IApiClient> api) {
     return std::make_shared<client::AsyncApiClient>(std::move(api));

@@ -1,5 +1,8 @@
 add_library(common_lib STATIC
     auth_dto.cpp
+    favorites_dto.cpp
+    schedule_dto.cpp
+    directory_dto.cpp
 )
 
 target_include_directories(common_lib
