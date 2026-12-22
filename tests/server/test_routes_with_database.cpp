@@ -187,6 +187,7 @@ TEST_F(RoutesWithDatabaseTest, AddFavoriteRejectsInvalidRequests) {
     { R"({"type": "faculty", "object_id": 5})", "Type must be group or teacher" },
     { R"({"type": "group", "object_id": "5"})", "object_id must be a positive integer" },
     { R"({"type": "group", "object_id": 1.5})", "object_id must be a positive integer" },
+    { R"({"type": "group", "object_id": 2147483648})", "RUZ ID exceeds the supported integer range" },
     { R"({"type": "group", "object_id": 0})", "ID must be a positive integer" },
     { R"({"type": "group", "object_id": -3})", "ID must be a positive integer" },
     { R"({"type": "group", "object_id": 18446744073709551615})",
@@ -256,4 +257,64 @@ TEST_F(RoutesWithDatabaseTest, DeleteRejectsIdThatIsNotAPositiveInteger) {
     EXPECT_EQ(reply.status, 400) << "id: " << id;
     EXPECT_EQ(reply.error(), "ID must be a positive integer") << "id: " << id;
   }
+}
+
+TEST_F(RoutesWithDatabaseTest, ChangesPreserveEachVersionAndOnlyReachSubscribers) {
+  const auto owner = register_user();
+  const auto other = register_user();
+  const auto stranger = register_user();
+  const auto user = database->find_user(owner.token).value();
+  const server::Target target{server::TargetType::group, 1000000000 + user};
+  const auto date = server::parse_date("2026-12-07");
+  auto schedule = json::parse(R"({
+    "week":{"date_start":"2026.12.07","date_end":"2026.12.13","is_odd":true},
+    "days":[], "group":{"name":"A"}
+  })");
+  schedule["group"]["id"] = target.id;
+  database->track_schedule(user, target, schedule);
+  EXPECT_FALSE(database->cached_schedule(user, target, date));
+  add_favorite(owner, "group", target.id, "A");
+  add_favorite(other, "group", target.id, "A");
+  add_favorite(stranger, "teacher", target.id, "Teacher");
+  database->track_schedule(user, target, schedule);
+  EXPECT_EQ(database->cached_schedule(user, target, date).value(), schedule);
+
+  const int shard = static_cast<int>(target.id % 2);
+  for (const auto& check : database->due_schedules(0, 1 - shard, 2)) {
+    EXPECT_NE(check.target.id, target.id);
+  }
+  const auto refresh = [&] {
+    for (const auto& check : database->due_schedules(0, shard, 2)) {
+      if (check.target.id == target.id && check.target.type == target.type) {
+        database->refresh_schedule(check, schedule);
+        return;
+      }
+    }
+    FAIL() << "Missing schedule";
+  };
+  const auto changes = [&](const User& account) {
+    return server->get("/api/v1/changes", bearer(account.token)).json();
+  };
+  refresh();
+  EXPECT_TRUE(changes(owner).empty());
+  schedule["days"].push_back({{"weekday", 1}, {"date", "2026-12-07"}, {"lessons", json::array()}});
+  refresh();
+  refresh();
+  const auto first = changes(owner);
+  ASSERT_EQ(first.size(), 1u);
+  EXPECT_EQ(first[0]["days"], schedule["days"]);
+  EXPECT_EQ(changes(other).size(), 1u);
+  EXPECT_TRUE(changes(stranger).empty());
+  EXPECT_EQ(server->get("/api/v1/changes").status, 401);
+
+  schedule["days"] = json::array();
+  refresh();
+  const auto both = changes(owner);
+  ASSERT_EQ(both.size(), 2u);
+  EXPECT_EQ(both[1], first[0]);
+  const auto path = "/api/v1/changes/" + first[0]["change_id"].dump() + "/read";
+  EXPECT_EQ(server->post(path, "", bearer(other.token)).status, 404);
+  EXPECT_EQ(server->post(path, "", bearer(owner.token)).status, 204);
+  EXPECT_EQ(changes(owner).size(), 1u);
+  EXPECT_EQ(changes(other).size(), 2u);
 }

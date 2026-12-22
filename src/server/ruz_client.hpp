@@ -16,6 +16,8 @@ using Json = nlohmann::json;
 
 Date parse_date(std::string_view value);
 Date current_ruz_date();
+Date week_start(Date date);
+std::string format_date(Date date);
 
 class RuzClient {
 public:

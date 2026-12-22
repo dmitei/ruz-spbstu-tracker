@@ -1,6 +1,8 @@
 #include <server/routes.hpp>
 
 #include <server/database.hpp>
+#include <server/demo_changes.hpp>
+#include <memory>
 #include <server/ruz_client.hpp>
 
 #include <common/auth_dto.hpp>
@@ -12,6 +14,7 @@
 #include <cctype>
 #include <charconv>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 namespace server {
@@ -46,6 +49,25 @@ httplib::Server::Handler route(Handler handler) {
     };
 }
 
+std::optional<std::int64_t> request_user(const Database& database, const httplib::Request& request) {
+    const auto authorization = request.get_header_value("Authorization");
+    constexpr std::string_view bearer = "Bearer ";
+    const auto uses_bearer = std::ranges::equal(
+        std::string_view(authorization).substr(0, bearer.size()), bearer, {},
+        [](unsigned char ch) { return std::tolower(ch); },
+        [](unsigned char ch) { return std::tolower(ch); });
+    if (request.get_header_value_count("Authorization") != 1 || !uses_bearer) {
+        return std::nullopt;
+    }
+
+    const auto token = authorization.substr(bearer.size());
+    if (token.size() != 64 || token.find_first_not_of("0123456789abcdef") != std::string::npos) {
+        return std::nullopt;
+    }
+
+    return database.find_user(token);
+}
+
 template<typename Handler>
 httplib::Server::Handler authenticated(const Database* database, Handler handler) {
     return route([database, handler](const httplib::Request& request, httplib::Response& response) {
@@ -54,24 +76,7 @@ httplib::Server::Handler authenticated(const Database* database, Handler handler
             return;
         }
 
-        const auto authorization = request.get_header_value("Authorization");
-        constexpr std::string_view bearer = "Bearer ";
-        const auto uses_bearer = std::ranges::equal(
-            std::string_view(authorization).substr(0, bearer.size()), bearer, {},
-            [](unsigned char ch) { return std::tolower(ch); },
-            [](unsigned char ch) { return std::tolower(ch); });
-        if (request.get_header_value_count("Authorization") != 1 || !uses_bearer) {
-            respond_error(response, 401, "A valid bearer token is required");
-            return;
-        }
-
-        const auto token = authorization.substr(bearer.size());
-        if (token.size() != 64 || token.find_first_not_of("0123456789abcdef") != std::string::npos) {
-            respond_error(response, 401, "A valid bearer token is required");
-            return;
-        }
-
-        const auto user = database->find_user(token);
+        const auto user = request_user(*database, request);
         if (!user) {
             respond_error(response, 401, "A valid bearer token is required");
             return;
@@ -106,6 +111,14 @@ std::int64_t positive_id(std::string_view value) {
     return id;
 }
 
+std::int64_t ruz_id(std::string_view value) {
+    const auto id = positive_id(value);
+    if (id > std::numeric_limits<std::int32_t>::max()) {
+        throw std::invalid_argument("RUZ ID exceeds the supported integer range");
+    }
+    return id;
+}
+
 TargetType target_type(std::string_view type) {
     if (type == "group") {
         return TargetType::group;
@@ -127,7 +140,9 @@ void respond_from_ruz(httplib::Response& response, Handler handler) {
 
 }
 
-void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Database* database) {
+void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Database* database,
+                         int demo_changes) {
+    const auto demo = demo_changes ? std::make_shared<DemoChanges>(demo_changes) : nullptr;
     http.set_error_handler([](const httplib::Request&, httplib::Response& response) {
         if (!response.body.empty() && response.get_header_value("Content-Type") == "application/json") {
             return;
@@ -160,13 +175,29 @@ void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Data
         respond(response, 201, common::AuthResponse{token});
     }));
 
-    http.Get("/api/v1/groups", [&ruz](const auto&, auto& response) {
-        respond_from_ruz(response, [&] { respond(response, 200, ruz.groups()); });
-    });
-    http.Get("/api/v1/teachers", [&ruz](const auto&, auto& response) {
-        respond_from_ruz(response, [&] { respond(response, 200, ruz.teachers()); });
-    });
-    http.Get(R"(/api/v1/(groups|teachers)/([^/]+)/schedule)", route([&ruz](const auto& request, auto& response) {
+    const auto directory = [&ruz, database](TargetType type) {
+        return route([&ruz, database, type](const auto&, auto& response) {
+            if (database) {
+                if (const auto cached = database->catalogue(type)) {
+                    respond(response, 200, *cached);
+                    return;
+                }
+            }
+            Json data;
+            respond_from_ruz(response, [&] {
+                data = type == TargetType::group ? ruz.groups() : ruz.teachers();
+            });
+            if (!data.is_null()) {
+                if (database) {
+                    database->save_catalogue(type, data);
+                }
+                respond(response, 200, data);
+            }
+        });
+    };
+    http.Get("/api/v1/groups", directory(TargetType::group));
+    http.Get("/api/v1/teachers", directory(TargetType::teacher));
+    http.Get(R"(/api/v1/(groups|teachers)/([^/]+)/schedule)", route([&ruz, database, demo](const auto& request, auto& response) {
         if (request.get_param_value_count("date") > 1) {
             throw std::invalid_argument("Provide the date parameter only once");
         }
@@ -174,15 +205,34 @@ void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Data
             ? parse_date(request.get_param_value("date"))
             : current_ruz_date();
         const Target target{request.matches[1] == "groups" ? TargetType::group : TargetType::teacher,
-                            positive_id(request.matches[2].str())};
-        respond_from_ruz(response, [&] {
-            const auto schedule = ruz.schedule(target, date);
-            if (!schedule) {
-                respond_error(response, 404, "Group or teacher was not found");
+                            ruz_id(request.matches[2].str())};
+        // Public schedule requests remain available without a token.
+        const auto user = database ? request_user(*database, request) : std::nullopt;
+        if (user) {
+            if (demo) {
+                if (const auto example = demo->schedule(*user, target, date)) {
+                    respond(response, 200, *example);
+                    return;
+                }
+            }
+            if (const auto cached = database->cached_schedule(*user, target, date)) {
+                respond(response, 200, *cached);
                 return;
             }
-            respond(response, 200, *schedule);
+        }
+        std::optional<Json> schedule;
+        respond_from_ruz(response, [&] {
+            schedule = ruz.schedule(target, date);
+            if (!schedule) {
+                respond_error(response, 404, "Group or teacher was not found");
+            }
         });
+        if (schedule) {
+            if (user) {
+                database->track_schedule(*user, target, *schedule);
+            }
+            respond(response, 200, *schedule);
+        }
     }));
 
     http.Get("/api/v1/favorites", authenticated(database, [](const auto& db, auto user, const auto&, auto& response) {
@@ -195,10 +245,12 @@ void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Data
         if (!id.is_number_integer()) {
             throw std::invalid_argument("object_id must be a positive integer");
         }
-        const Target requested_target{type, positive_id(id.dump())};
-        std::optional<NamedTarget> target;
+        const Target requested_target{type, ruz_id(id.dump())};
+        auto target = db.cached_target(requested_target);
         try {
-            target = ruz.find_target(requested_target);
+            if (!target) {
+                target = ruz.find_target(requested_target);
+            }
         } catch (const std::exception&) {
             respond_error(response, 502, "Could not retrieve valid data from RUZ");
             return;
@@ -221,9 +273,18 @@ void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Data
         }
         response.status = 204;
     }));
-    http.Get("/api/v1/changes", [](const auto&, auto& response) {
-        respond_error(response, 501, "Schedule change tracking is not available yet");
-    });
+    http.Get("/api/v1/changes", authenticated(database, [demo](const auto& db, auto user, const auto&, auto& response) {
+        respond(response, 200, demo ? demo->list(user) : db.list_changes(user));
+    }));
+    http.Post(R"(/api/v1/changes/([^/]+)/read)", authenticated(database, [demo](const auto& db, auto user,
+                                                                               const auto& request, auto& response) {
+        const auto id = positive_id(request.matches[1].str());
+        if (!(demo ? demo->mark_read(user, id) : db.mark_change_read(user, id))) {
+            respond_error(response, 404, "Notification was not found");
+            return;
+        }
+        response.status = 204;
+    }));
 }
 
 }

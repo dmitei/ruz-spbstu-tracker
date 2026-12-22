@@ -1,20 +1,44 @@
 services:
   server:
-    build:
+    build: &server_build
       context: .
       target: server
-    command: ["--database-url", "${RUZ_DATABASE_URL:-postgresql://postgres:secret@db:5432/mydb}"]
+    command:
+      - --mode
+      - api
+      - --database-url
+      - &database_url "${RUZ_DATABASE_URL:-postgresql://postgres:secret@db:5432/mydb}"
+      - --demo-changes
+      - "${RUZ_DEMO_CHANGES:-0}"
     ports:
       - "${RUZ_SERVER_PORT:-8080}:8080"
     depends_on:
       db:
         condition: service_healthy
+      monitor:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080' || exit 1"]
       interval: 2s
       timeout: 2s
       retries: 15
       start_period: 3s
+    restart: unless-stopped
+
+  monitor:
+    build: *server_build
+    command:
+      - --mode
+      - monitor
+      - --database-url
+      - *database_url
+      - --monitor-interval
+      - "${RUZ_MONITOR_INTERVAL:-300}"
+      - --monitor-shard
+      - "${RUZ_MONITOR_SHARD:-0/1}"
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
   client:

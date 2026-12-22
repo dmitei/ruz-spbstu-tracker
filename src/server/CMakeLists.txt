@@ -1,6 +1,8 @@
 add_library(server_lib STATIC
     application.cpp
+    catalogue.cpp
     config.cpp
+    demo_changes.cpp
     database.cpp
     routes.cpp
     ruz_client.cpp

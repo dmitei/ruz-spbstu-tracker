@@ -9,6 +9,7 @@ namespace server {
 class Database;
 class RuzClient;
 
-void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Database* database);
+void register_all_routes(httplib::Server& http, const RuzClient& ruz, const Database* database,
+                         int demo_changes = 0);
 
 }

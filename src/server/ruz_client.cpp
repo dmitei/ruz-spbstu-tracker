@@ -1,6 +1,7 @@
 #include <server/ruz_client.hpp>
 
 #include <httplib.h>
+#include <common/schedule_dto.hpp>
 
 #include <charconv>
 #include <cstdio>
@@ -43,14 +44,18 @@ std::string resource_path(Target target) {
     return std::string(type_name(target.type)) + "s/" + std::to_string(target.id);
 }
 
+}
+
+Date week_start(Date date) {
+    return date - std::chrono::days(std::chrono::weekday(date).iso_encoding() - 1);
+}
+
 std::string format_date(Date date) {
     const std::chrono::year_month_day calendar(date);
     char buffer[16];
     std::snprintf(buffer, sizeof(buffer), "%04d-%02u-%02u",
                   int(calendar.year()), unsigned(calendar.month()), unsigned(calendar.day()));
     return buffer;
-}
-
 }
 
 Date parse_date(std::string_view value) {
@@ -126,7 +131,7 @@ std::optional<NamedTarget> RuzClient::find_target(Target target) const {
 std::optional<Json> RuzClient::schedule(Target target, Date date) const {
     httplib::SSLClient https(host_);
     configure(https);
-    const auto week = date - std::chrono::days(std::chrono::weekday(date).iso_encoding() - 1);
+    const auto week = week_start(date);
     const auto path = target.type == TargetType::group
         ? "scheduler/" + std::to_string(target.id)
         : resource_path(target) + "/scheduler";
@@ -134,9 +139,12 @@ std::optional<Json> RuzClient::schedule(Target target, Date date) const {
     if (schedule) {
         auto expected_week = format_date(week);
         expected_week[4] = expected_week[7] = '.';
-        if (schedule->at("week").at("date_start") != expected_week ||
-            !schedule->at("days").is_array() ||
-            !schedule->at(std::string(type_name(target.type))).is_object()) {
+        auto expected_end = format_date(week + std::chrono::days(6));
+        expected_end[4] = expected_end[7] = '.';
+        const auto parsed = schedule->get<common::ScheduleResponse>();
+        const auto& owner = target.type == TargetType::group ? parsed.group : parsed.teacher;
+        if (parsed.week.date_start != expected_week || parsed.week.date_end != expected_end ||
+            !owner || owner->id != target.id) {
             throw std::runtime_error("RUZ returned an invalid schedule");
         }
     }
