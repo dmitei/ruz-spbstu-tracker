@@ -79,11 +79,11 @@ TEST_F(RoutesTest, ScheduleRouteDoesNotMatchOtherObjectTypes) {
   EXPECT_EQ(server.get("/api/v1/rooms/1/schedule").status, 404);
 }
 
-TEST_F(RoutesTest, ChangesAreNotImplementedYet) {
+TEST_F(RoutesTest, ChangesNeedDatabase) {
   const auto reply = server.get("/api/v1/changes");
 
-  EXPECT_EQ(reply.status, 501);
-  EXPECT_EQ(reply.error(), "Schedule change tracking is not available yet");
+  EXPECT_EQ(reply.status, 503);
+  EXPECT_EQ(reply.error(), "Database is not configured");
 }
 
 TEST_F(RoutesTest, FavoritesNeedDatabase) {

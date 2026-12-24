@@ -115,3 +115,18 @@ TEST(ServerConfig, UsageMentionsEveryOption) {
   for (const char* option : { "--host", "--port", "--database-url", "--ruz-host", "--help" })
     EXPECT_NE(text.find(option), std::string::npos) << option;
 }
+
+TEST(ServerConfig, MonitorCanRunIndependentlyAndPartitionWork) {
+  EXPECT_EQ(parse({}).mode, server::RunMode::combined);
+  EXPECT_EQ(parse({ "--mode", "api" }).mode, server::RunMode::api);
+  const auto config = parse({ "--mode", "monitor", "--database-url", "dbname=tracker",
+                              "--monitor-shard", "1/2", "--monitor-interval", "10" });
+  EXPECT_EQ(config.mode, server::RunMode::monitor);
+  EXPECT_EQ(config.shard_index, 1);
+  EXPECT_EQ(config.shard_count, 2);
+  EXPECT_EQ(config.monitor_interval, 10);
+  EXPECT_THROW(parse({ "--mode", "monitor" }), std::invalid_argument);
+  for (const char* shard : { "0", "1/", "/1", "-1/2", "0/0", "2/2", "0/1x" }) {
+    EXPECT_THROW(parse({ "--monitor-shard", shard }), std::invalid_argument);
+  }
+}
